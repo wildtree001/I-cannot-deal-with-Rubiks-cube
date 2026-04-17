@@ -460,7 +460,6 @@ function runOperations(operations) {
 
     //执行
     var funcs = [];
-    stepCount = 0;
     arr.forEach(move => {
         var f = answer[move];
         funcs.push(f);
