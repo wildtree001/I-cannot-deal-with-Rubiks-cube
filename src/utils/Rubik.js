@@ -36,6 +36,7 @@ var newSolution = true;
 var mobile = false;
 var start = true;
 var canvasOff = 200;
+var isRandomRotating = false;
 export var randomRotateLoading = false;
 export var autoRestRunning = false;
 export var acceptStringRunning = false;
@@ -478,6 +479,7 @@ export function randomRotate(newSpeed) {
     start = true;
     stepCount = 0;
     resetTimer();
+    isRandomRotating = true;
     randomRotateLoading = true;
     if(!isRotating) {
         speed = newSpeed;
@@ -507,13 +509,14 @@ function runMethodAtNo(arr,no,next) {
                 autoRestRunning = false;
                 acceptStringRunning = false;
                 
-                if (isRandomRotate && !isTiming) {
-                    startTimer();
+                if (isRandomRotate) {
+                    isRandomRotating = false;
+                    if (!isTiming) {
+                        startTimer();
+                    }
                 }
                 if (isAutoRest && isTiming) {
-                    if (checkCubeSolved()) {
-                        stopTimer();
-                    }
+                    stopTimer();
                 }
                 next();
             });
@@ -524,13 +527,14 @@ function runMethodAtNo(arr,no,next) {
                 autoRestRunning = false;
                 acceptStringRunning = false;
                 
-                if (isRandomRotate && !isTiming) {
-                    startTimer();
+                if (isRandomRotate) {
+                    isRandomRotating = false;
+                    if (!isTiming) {
+                        startTimer();
+                    }
                 }
                 if (isAutoRest && isTiming) {
-                    if (checkCubeSolved()) {
-                        stopTimer();
-                    }
+                    stopTimer();
                 }
             });
         }
@@ -888,11 +892,13 @@ function getCubeByIndex(index) {
 }
 
 function rotateMove(target,vector,next) {
-    isRotating = true;  //转动标识置为true
-    var direction = getDirection(vector);  //获得方向
+    isRotating = true;
+    var direction = getDirection(vector);
     var elements = getBoxs(target, direction);
     findWhichOperation(direction, elements);
-    stepCount++;
+    if (!isRandomRotating) {
+        stepCount++;
+    }
     window.requestAnimFrame(function (timestamp) {
         rotateAnimation(elements, direction, timestamp, 0, null, next);
     });
