@@ -477,13 +477,14 @@ function runOperations(operations) {
 export function randomRotate(newSpeed) {
     start = true;
     stepCount = 0;
+    resetTimer();
     randomRotateLoading = true;
     if(!isRotating) {
         speed = newSpeed;
         oldSpeed = speed;
         var stepNum = parseInt(40 * Math.random());
         if(stepNum < 20) {
-          stepNum = 20;  // 至少动20步
+          stepNum = 20;
         }
         var funcArr = [R, U, F, B, L, D, r, u, f, b, l, d];
         var stepArr = [];
@@ -497,25 +498,41 @@ export function randomRotate(newSpeed) {
 
 function runMethodAtNo(arr,no,next) {
     if(no >= arr.length-1) {
+        var isRandomRotate = randomRotateLoading;
+        var isAutoRest = autoRestRunning;
+        
         if(next) {
-            arr[no](next);
-            randomRotateLoading = false;
-            autoRestRunning = false;
-            acceptStringRunning = false;
+            arr[no](function() {
+                randomRotateLoading = false;
+                autoRestRunning = false;
+                acceptStringRunning = false;
+                
+                if (isRandomRotate && !isTiming) {
+                    startTimer();
+                }
+                if (isAutoRest && isTiming) {
+                    if (checkCubeSolved()) {
+                        stopTimer();
+                    }
+                }
+                next();
+            });
         }
         else {
-            arr[no]();
-            randomRotateLoading = false;
-            autoRestRunning = false;
-            acceptStringRunning = false;
-        }
-        if (randomRotateLoading === false && !isTiming) {
-            startTimer();
-        }
-        if (autoRestRunning === false && isTiming) {
-            if (checkCubeSolved()) {
-                stopTimer();
-            }
+            arr[no](function() {
+                randomRotateLoading = false;
+                autoRestRunning = false;
+                acceptStringRunning = false;
+                
+                if (isRandomRotate && !isTiming) {
+                    startTimer();
+                }
+                if (isAutoRest && isTiming) {
+                    if (checkCubeSolved()) {
+                        stopTimer();
+                    }
+                }
+            });
         }
     }
     else {
@@ -529,22 +546,16 @@ function runMethodAtNo(arr,no,next) {
 }
 
 export async function autoRest(newSpeed) {
-    start = true;
     autoRestRunning = true;
     speed = newSpeed;
     oldSpeed = speed;
-    var startTime = window.performance.now();
-    console.log('start autoReset');
-    console.log('start at:' + startTime);
   
-    //调用kociemba算法获得自动还原命名
     var rubik = getRubikSequence();
-    cube.init(Cube.fromString(rubik));
+    cube = Cube.fromString(rubik);
     if(cube.isSolved()) {
         autoRestRunning = false;
         return;
     }
-    // Cube.initSolver();
     var moves = await cube.solve();
     
     runOperations(moves);
@@ -555,24 +566,20 @@ export async function autoRestOneStep(newSpeed) {
     speed = newSpeed;
     oldSpeed = speed;
     if(newSolution) {
-        var stepCount = 0;
         stepBystep = [];
 
-        //调用kociemba算法获得自动还原命名
         var rubik = getRubikSequence();
-        cube.init(Cube.fromString(rubik));
+        cube = Cube.fromString(rubik);
         if(cube.isSolved()) {
             autoRestRunning = false;
             return;
         }
-        // Cube.initSolver();
         var moves = await cube.solve();
         moves = moves.split(' ');
       
-        //解析命令
-        var reg1 = /^[a-zA-Z]{1}$/;  //纯字母
-        var reg2 = /^[a-zA-Z]{1}[2]{1}$/;  //字母+2
-        var reg3 = /^[a-zA-Z]{1}'$/;  //字母+单引号
+        var reg1 = /^[a-zA-Z]{1}$/;
+        var reg2 = /^[a-zA-Z]{1}[2]{1}$/;
+        var reg3 = /^[a-zA-Z]{1}'$/;
         moves.forEach(move => {
             if (reg3.test(move)) {
                 var temp = move.substring(0, 1);
@@ -596,12 +603,17 @@ export async function autoRestOneStep(newSpeed) {
 
     var f = answer[stepBystep.shift()];
     if(f) {
-        f(0);
+        f(function() {
+            autoRestRunning = false;
+            if (isTiming && checkCubeSolved()) {
+                stopTimer();
+            }
+        });
     }
     else {
         newSolution = true;
+        autoRestRunning = false;
     }
-    autoRestRunning = false;
 }
 
 export async function autoRunOneStep(methodMoves, newSpeed, currentStep) {
