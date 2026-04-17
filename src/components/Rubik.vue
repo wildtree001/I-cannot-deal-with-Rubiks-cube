@@ -12,6 +12,12 @@
         <el-button type="primary" icon="el-icon-refresh" circle @click="randomRotate" :loading=randomRotateLoading :disabled="status"></el-button>
         <el-button type="success" icon="el-icon-success" circle @click="autoRest" :loading=autoRestRunning :disabled="status"></el-button>
         <el-button type="success" icon="el-icon-arrow-right" circle @click="autoRestOneStep" :disabled="status"></el-button>
+        <el-button type="warning" icon="el-icon-trophy" circle @click="showLeaderboard"></el-button>
+      </el-col>
+    </el-row>
+    <el-row>
+      <el-col :span="23" class="step">
+        <span class="msg timer" :class="{ 'timer-active': isTiming, 'timer-complete': isSolved && elapsedTime > 0 }">{{formatTime(elapsedTime)}}</span>
       </el-col>
     </el-row>
     <el-row>
@@ -34,11 +40,57 @@
         </el-option>
       </el-select>
     </el-dialog>
+    <el-dialog title="计时排行榜" :visible.sync="leaderboardVisible" :width="mobile ? '90%' : '600px'" class="leaderboard-dialog">
+      <div v-if="leaderboard.length === 0" class="empty-leaderboard">
+        <span>暂无记录，快去挑战吧！</span>
+      </div>
+      <el-table v-else :data="leaderboard" stripe style="width: 100%" class="leaderboard-table">
+        <el-table-column
+          prop="rank"
+          label="排名"
+          width="80"
+          align="center">
+          <template slot-scope="scope">
+            <span :class="'rank-' + (scope.$index + 1)">
+              <span v-if="scope.$index === 0" class="medal gold">🥇</span>
+              <span v-else-if="scope.$index === 1" class="medal silver">🥈</span>
+              <span v-else-if="scope.$index === 2" class="medal bronze">🥉</span>
+              <span v-else>{{scope.$index + 1}}</span>
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column
+          prop="time"
+          label="用时"
+          width="150"
+          align="center">
+          <template slot-scope="scope">
+            <span :class="'time-' + (scope.$index + 1)">
+              {{formatTime(scope.row.time)}}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column
+          prop="steps"
+          label="步数"
+          width="100"
+          align="center">
+        </el-table-column>
+        <el-table-column
+          prop="date"
+          label="日期">
+        </el-table-column>
+      </el-table>
+      <span slot="footer" class="dialog-footer">
+        <el-button type="danger" @click="clearLeaderboard" size="small">清空记录</el-button>
+        <el-button type="primary" @click="leaderboardVisible = false" size="small">关闭</el-button>
+      </span>
+    </el-dialog>
   </div>
 </template>
 
 <script>
-import { init, randomRotate, autoRest, autoRestOneStep, randomRotateLoading, autoRestRunning, changeSpeed, acceptStringRunning, stepCount, acceptMethod, clearAll, autoRunOneStep } from '../utils/Rubik.js'
+import { init, randomRotate, autoRest, autoRestOneStep, randomRotateLoading, autoRestRunning, changeSpeed, acceptStringRunning, stepCount, acceptMethod, clearAll, autoRunOneStep, isTiming, isSolved, getElapsedTime, resetTimer } from '../utils/Rubik.js'
 import { initBackground } from '../utils/background.js'
 import scanner from './scanner'
 
@@ -61,6 +113,10 @@ export default {
       play: '自由模式',
       method: '请选择样式',
       dialogVisible: false,
+      leaderboardVisible: false,
+      elapsedTime: 0,
+      lastRecordedTime: 0,
+      leaderboard: [],
       options: [{
         value: '六面回字',
         label: '六面回字'
@@ -112,6 +168,7 @@ export default {
     init(this._isMobile())
     setInterval(this.updateTime, 100)
     initBackground()
+    this.loadLeaderboard()
 
     // LBBRRURRRDDRDDLDLDFFFFFFFFFUUUUUDUBLBDBLBBLLBLRURLBRUD
     // LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL
@@ -248,6 +305,52 @@ export default {
 
     updateTime() {
       this.steps = stepCount
+      this.elapsedTime = getElapsedTime()
+      if (isSolved && this.elapsedTime > 0 && this.elapsedTime !== this.lastRecordedTime) {
+        this.addRecord(this.elapsedTime, this.steps)
+        this.lastRecordedTime = this.elapsedTime
+      }
+    },
+
+    formatTime(ms) {
+      if (ms === 0) return '00:00.000'
+      const minutes = Math.floor(ms / 60000)
+      const seconds = Math.floor((ms % 60000) / 1000)
+      const milliseconds = Math.floor(ms % 1000)
+      return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${String(milliseconds).padStart(3, '0')}`
+    },
+
+    loadLeaderboard() {
+      const saved = localStorage.getItem('rubiks_leaderboard')
+      if (saved) {
+        this.leaderboard = JSON.parse(saved)
+      }
+    },
+
+    saveLeaderboard() {
+      localStorage.setItem('rubiks_leaderboard', JSON.stringify(this.leaderboard))
+    },
+
+    addRecord(time, steps) {
+      const record = {
+        time: time,
+        steps: steps,
+        date: new Date().toLocaleString()
+      }
+      this.leaderboard.push(record)
+      this.leaderboard.sort((a, b) => a.time - b.time)
+      this.leaderboard = this.leaderboard.slice(0, 10)
+      this.saveLeaderboard()
+    },
+
+    showLeaderboard() {
+      this.loadLeaderboard()
+      this.leaderboardVisible = true
+    },
+
+    clearLeaderboard() {
+      this.leaderboard = []
+      this.saveLeaderboard()
     },
 
     changePlay() {
@@ -346,5 +449,117 @@ export default {
   z-index: 9;
   -webkit-user-select: none;
   cursor: pointer;
+}
+
+.timer {
+  font-family: 'Courier New', monospace;
+  font-size: 36px;
+  font-weight: bold;
+  letter-spacing: 3px;
+  text-shadow: 0 0 10px rgba(0, 255, 0, 0.5);
+}
+
+.timer-active {
+  color: #00ff00;
+  animation: pulse 1s infinite;
+}
+
+.timer-complete {
+  color: #ffd700;
+  text-shadow: 0 0 20px rgba(255, 215, 0, 0.8);
+  animation: none;
+}
+
+@keyframes pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+
+.empty-leaderboard {
+  text-align: center;
+  padding: 40px;
+  color: #666;
+  font-size: 16px;
+}
+
+.leaderboard-table {
+  font-family: 'Courier New', monospace;
+}
+
+.leaderboard-table /deep/ .el-table__row:nth-child(1) {
+  background-color: rgba(255, 215, 0, 0.15) !important;
+}
+
+.leaderboard-table /deep/ .el-table__row:nth-child(2) {
+  background-color: rgba(192, 192, 192, 0.15) !important;
+}
+
+.leaderboard-table /deep/ .el-table__row:nth-child(3) {
+  background-color: rgba(205, 127, 50, 0.15) !important;
+}
+
+.rank-1, .time-1 {
+  color: #ffd700;
+  font-weight: bold;
+  font-size: 16px;
+}
+
+.rank-2, .time-2 {
+  color: #c0c0c0;
+  font-weight: bold;
+  font-size: 15px;
+}
+
+.rank-3, .time-3 {
+  color: #cd7f32;
+  font-weight: bold;
+  font-size: 14px;
+}
+
+.medal {
+  font-size: 20px;
+}
+
+.medal.gold {
+  animation: goldGlow 2s infinite;
+}
+
+.medal.silver {
+  animation: silverGlow 2s infinite;
+}
+
+.medal.bronze {
+  animation: bronzeGlow 2s infinite;
+}
+
+@keyframes goldGlow {
+  0%, 100% {
+    filter: drop-shadow(0 0 5px rgba(255, 215, 0, 0.8));
+  }
+  50% {
+    filter: drop-shadow(0 0 15px rgba(255, 215, 0, 1));
+  }
+}
+
+@keyframes silverGlow {
+  0%, 100% {
+    filter: drop-shadow(0 0 5px rgba(192, 192, 192, 0.8));
+  }
+  50% {
+    filter: drop-shadow(0 0 15px rgba(192, 192, 192, 1));
+  }
+}
+
+@keyframes bronzeGlow {
+  0%, 100% {
+    filter: drop-shadow(0 0 5px rgba(205, 127, 50, 0.8));
+  }
+  50% {
+    filter: drop-shadow(0 0 15px rgba(205, 127, 50, 1));
+  }
 }
 </style>

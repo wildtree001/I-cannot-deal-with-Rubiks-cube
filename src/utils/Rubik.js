@@ -39,6 +39,10 @@ var canvasOff = 200;
 export var randomRotateLoading = false;
 export var autoRestRunning = false;
 export var acceptStringRunning = false;
+export var isTiming = false;
+export var timerStartTime = 0;
+export var timerEndTime = 0;
+export var isSolved = false;
 
 export function init(is_mobile) {
     if (originPoint === null) {
@@ -134,6 +138,42 @@ function onWindowResize() {
 
 export function changeSpeed(newSpeed) {
     oldSpeed = newSpeed;
+}
+
+export function startTimer() {
+    isTiming = true;
+    isSolved = false;
+    timerStartTime = window.performance.now();
+    timerEndTime = 0;
+}
+
+export function stopTimer() {
+    if (isTiming) {
+        timerEndTime = window.performance.now();
+        isTiming = false;
+        isSolved = true;
+    }
+}
+
+export function checkCubeSolved() {
+    if (!cube) return false;
+    return cube.isSolved();
+}
+
+export function getElapsedTime() {
+    if (isTiming) {
+        return window.performance.now() - timerStartTime;
+    } else if (timerEndTime > 0) {
+        return timerEndTime - timerStartTime;
+    }
+    return 0;
+}
+
+export function resetTimer() {
+    isTiming = false;
+    isSolved = false;
+    timerStartTime = 0;
+    timerEndTime = 0;
 }
 
 function initThree() {
@@ -469,6 +509,14 @@ function runMethodAtNo(arr,no,next) {
             randomRotateLoading = false;
             autoRestRunning = false;
             acceptStringRunning = false;
+        }
+        if (randomRotateLoading === false && !isTiming) {
+            startTimer();
+        }
+        if (autoRestRunning === false && isTiming) {
+            if (checkCubeSolved()) {
+                stopTimer();
+            }
         }
     }
     else {
@@ -1178,6 +1226,11 @@ function rotateAnimation(elements,direction,currentstamp,startstamp,laststamp,ne
         isRotating = false;
         startPoint = null;
         updateCubeIndex(elements);
+        if (isTiming && !autoRestRunning && !randomRotateLoading) {
+            if (checkCubeSolved()) {
+                stopTimer();
+            }
+        }
         if (next)
             next();
     }
